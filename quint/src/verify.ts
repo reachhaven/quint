@@ -18,6 +18,7 @@ import { ApalacheResult, ServerEndpoint, connect, createConfig, fetchApalache } 
 import { TlcResult, loadTlcConfig, verify as runTlc } from './tlc'
 import { compileToTlaplus } from './compileToTlaplus'
 import { convertInit } from './ir/initToPredicate'
+import { defineBuiltinsForApalache } from './apalacheBuiltins'
 import { CLIProcedure, CompiledStage, TracingStage } from './cliCommands'
 import {
   cliErr,
@@ -68,8 +69,15 @@ export async function verifyWithTlcBackend(
     })
   }
 
-  const verifyingFlat = { ...prev, modules: [mainModule.value] }
-  const parsedSpec = outputJson(verifyingFlat)
+  const spec = defineBuiltinsForApalache(mainModule.value, prev.table, prev, prev.idGen)
+  if (spec.isLeft()) {
+    return cliErr('Failed to define built-ins for Apalache', {
+      ...verifying,
+      errors: spec.value.map(mkErrorMessage(prev.sourceMap)),
+    })
+  }
+
+  const parsedSpec = outputJson({ ...prev, ...spec.value })
 
   if (verbosity.hasProgress(verbosityLevel)) {
     console.log(chalk.green('[TLC]') + ' Compiling to TLA+ (via Apalache)...')
@@ -254,8 +262,15 @@ export async function verifyWithApalacheBackend(
   }
   const loadedConfig = loadedConfigResult.value
 
-  const verifyingFlat = { ...prev, modules: [prev.mainModule] }
-  const parsedSpec = outputJson(verifyingFlat)
+  const spec = defineBuiltinsForApalache(prev.mainModule, prev.table, prev, prev.idGen)
+  if (spec.isLeft()) {
+    return cliErr('Failed to define built-ins for Apalache', {
+      ...verifying,
+      errors: spec.value.map(mkErrorMessage(prev.sourceMap)),
+    })
+  }
+
+  const parsedSpec = outputJson({ ...prev, ...spec.value })
 
   const invariantsList = prev.invariants
   const invariantsString = invariantsList.join(' and ')
