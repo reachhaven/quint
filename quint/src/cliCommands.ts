@@ -52,6 +52,7 @@ import { compileToTlaplus } from './compileToTlaplus'
 import { Evaluator } from './runtime/impl/evaluator'
 import { NameResolver } from './names/resolver'
 import { convertInit } from './ir/initToPredicate'
+import { defineBuiltinsForApalache } from './apalacheBuiltins'
 import { CommandWrapper } from './rust/commandWrapper'
 import {
   cliErr,
@@ -908,7 +909,19 @@ export async function outputCompilationTarget(compiled: CompiledStage): Promise<
     })
   }
 
-  const parsedSpecJson = outputJson({ ...compiled, modules: [main.value], table: compiled.table })
+  const spec =
+    target == 'tlaplus'
+      ? defineBuiltinsForApalache(main.value, compiled.table, compiled, compiled.idGen)
+      : right({ modules: [main.value] })
+
+  if (spec.isLeft()) {
+    return cliErr('Failed to define built-ins for Apalache', {
+      ...compiled,
+      errors: spec.value.map(mkErrorMessage(compiled.sourceMap)),
+    })
+  }
+
+  const parsedSpecJson = outputJson({ ...compiled, ...spec.value })
   switch (target) {
     case 'json':
       process.stdout.write(parsedSpecJson)

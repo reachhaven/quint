@@ -1067,6 +1067,55 @@ quint verify --backend tlc --main=notes --temporal=rareWorldResilientViolated ./
 error: found a counterexample
 ```
 
+## Built-ins that Apalache does not implement
+
+[quintDefinedBuiltins.qnt](../testFixture/apalache/quintDefinedBuiltins.qnt)
+uses `allListsUpTo`, `getOnlyElement`, `foldr` and `q::debug`, in the main
+module and in a module that it imports as an instance. `quint verify` replaces
+them with Quint definitions (#1568), and `agree` states the values that the
+simulator's built-ins give.
+
+### Apalache checks the built-ins defined in Quint
+
+<!-- !test check apalache quint-defined builtins -->
+```
+quint verify --invariant=agree --max-steps=2 ./testFixture/apalache/quintDefinedBuiltins.qnt
+```
+
+### Apalache checks an inductive invariant that uses `allListsUpTo` (#1840)
+
+<!-- !test check apalache quint-defined builtins inductive invariant -->
+```
+quint verify --inductive-invariant=inLists ./testFixture/apalache/quintDefinedBuiltins.qnt
+```
+
+### Apalache finds a violation that depends on the definition of `foldr`
+
+<!-- !test in apalache quint-defined foldr violation -->
+```
+quint verify --invariant=foldrIsFoldl --max-steps=0 ./testFixture/apalache/quintDefinedBuiltins.qnt
+```
+
+<!-- !test exit 1 -->
+<!-- !test err apalache quint-defined foldr violation -->
+```
+error: found a counterexample
+```
+
+### TLC checks the built-ins defined in Quint
+
+<!-- !test check TLC quint-defined builtins -->
+```
+quint verify --backend tlc --invariant=agree --max-steps=2 ./testFixture/apalache/quintDefinedBuiltins.qnt
+```
+
+### The simulator's built-ins give the same values
+
+<!-- !test check simulator agrees with quint-defined builtins -->
+```
+quint run --invariant=agree --max-samples=10 --max-steps=2 ./testFixture/apalache/quintDefinedBuiltins.qnt
+```
+
 ## Invariant and observation definitions
 
 These tests use [properties.qnt](../testFixture/simulator/properties.qnt), in
