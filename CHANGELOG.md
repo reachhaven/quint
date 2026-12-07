@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## UNRELEASED
 
 ### Added
+
+- `quint verify --backend veil` reads the environment variable `QUINT_VEIL_CHECKERS`, the number of compiled model checkers that its workspace keeps, 4 when it is unset. A value that is not a positive integer fails the check
+
 ### Changed
 ### Deprecated
 ### Removed
