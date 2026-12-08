@@ -525,6 +525,23 @@ contains an error message in JSON:
 
    The errors and warnings are written in the format of [ADR002][].
 
+With `--backend veil`, a search of the invariants that finds no violation
+writes three numbers about the state graph to the file of `--out`, also when an
+`--observation` is not reached:
+
+ - `exploredStates`: the states that the model checker explored.
+ - `exploredTransitions`: the transitions that it explored. The states that TLC
+   generates also count the initial states, and TLC counts more when a guard is
+   a disjunction, since it generates the successor once for each disjunct that
+   holds.
+ - `diameter`: the number of steps of the longest of the shortest executions
+   that reach each state. TLC, run with one worker, reports one more as the
+   depth of the state graph, since it counts the states of an execution, not
+   its steps. With several workers, TLC's depth is only an estimate.
+
+A check of `--temporal` properties writes none of these numbers about its own
+search.
+
 ### Invariants and observations
 
 The invariants are selected as in [`quint run`](#invariants-and-observations).

@@ -401,11 +401,12 @@ describe('the findings of a Veil check in --out', () => {
   const stage: TracingStage = { stage: 'running', args: {}, path: 'mocked.qnt', sourceCode: new Map() }
 
   it('are written beside the status of a check that passed', () => {
-    const result = withFindings(right({ ...stage, status: 'ok' }), { exploredStates: 288, elapsedMs: 12 })
+    const explored = { exploredStates: 288, exploredTransitions: 1037, diameter: 10 }
+    const result = withFindings(right({ ...stage, status: 'ok' }), { ...explored, elapsedMs: 12 })
 
     const written = JSON.parse(outputJson(result.unwrap()))
 
-    assert.include(written, { status: 'ok', exploredStates: 288, elapsedMs: 12 })
+    assert.include(written, { status: 'ok', ...explored, elapsedMs: 12 })
   })
 
   it('are written, with the reason, beside the status of a check that failed', () => {
