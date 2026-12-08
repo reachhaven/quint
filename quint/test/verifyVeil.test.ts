@@ -191,6 +191,17 @@ describe('the arguments that the Veil backend refuses before Veil is set up', ()
     }
   })
 
+  it('refuses --mbt in every mode that writes no counterexample of the model checker', async () => {
+    for (const [mode, flag] of [
+      [{ inductiveInvariant: 'xNonNegative' }, '--inductive-invariant'],
+      [{ proofs: 'counter_proofs.lean' }, '--proofs'],
+      [{ synthesizeInvariant: 'xNonNegative' }, '--synthesize-invariant'],
+      [{ symbolic: true }, '--symbolic'],
+    ] as const) {
+      assert.equal(await refusal({ ...mode, mbt: true }), `--mbt cannot be combined with ${flag}`)
+    }
+  })
+
   it('refuses to synthesize an invariant given as an expression, which #updr names', async () => {
     assert.equal(
       await refusal({ synthesizeInvariant: 'x >= 0' }),
@@ -212,6 +223,7 @@ describe('the arguments that the Veil backend refuses before Veil is set up', ()
       [{ proofs: 'missing.lean' }, '--proofs applies only to --backend veil'],
       [{ trustSmt: true }, '--trust-smt applies only to a Veil proof check'],
       [{ stateConstraints: ['xNonNegative'] }, '--state-constraints applies only to --backend veil'],
+      [{ mbt: true }, '--mbt applies only to --backend veil'],
     ] as const) {
       const compiled = await compileCounter({ backend: 'tlc', ...args })
       const result = await verifySpec(compiled)

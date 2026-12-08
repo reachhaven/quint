@@ -47,6 +47,8 @@ import {
   InductionOutcome,
   SymbolicAnswer,
   UpdrCertificate,
+  VeilActions,
+  VeilMbt,
   VeilOutcome,
   VeilVariable,
   inductionOutcome,
@@ -170,7 +172,8 @@ export async function verifyWithVeilBackend(
   // properties only those of a temporal check, which has a checker of its own.
   const runChecking = (invariants: string[]) => {
     const spec = outputJson({ ...prev, modules: [withoutTemporalProperties(prev.mainModule)], invariants })
-    return runVeil(workspace.value, spec, prev.mainModule.name, 'invariants', stateConstraints, verbosityLevel)
+    const main = prev.mainModule.name
+    return runVeil(workspace.value, spec, main, 'invariants', stateConstraints, verbosityLevel, args.mbt)
   }
   const stated = veilInvariants(prev.invariants)
   const firstPass = [...stated, ...prev.stoppingObservations.map(observationInvariantName)]
@@ -197,7 +200,9 @@ export async function verifyWithVeilBackend(
     if (safety.kind === 'violation' && !violatesInvariant(safety.violates)) {
       const round = veilObservationRound(safety, prev.stoppingObservations)
       if (round.kind === 'reached') {
-        const itf = typedVariables(prev, safety.variables).chain(vars => toItfTrace(safety.states, vars))
+        const itf = typedVariables(prev, safety.variables).chain(vars =>
+          toItfTrace(safety.states, vars, mbtOf(prev, safety))
+        )
         const observed = round.observations.map(i => prev.observations[i])
         const result = processObservedResult(
           itf.isRight() ? itf.value : undefined,
@@ -296,6 +301,9 @@ function refusal(prev: CompiledStage): string | undefined {
   }
   if (instead !== undefined && (args.stateConstraints?.length ?? 0) > 0) {
     return `--state-constraints cannot be combined with ${instead}`
+  }
+  if (instead !== undefined && args.mbt) {
+    return `--mbt cannot be combined with ${instead}`
   }
   if (args.temporal && (args.inductiveInvariant || args.synthesizeInvariant !== undefined || args.symbolic)) {
     return `--temporal cannot be combined with ${instead}`
@@ -402,6 +410,31 @@ export function typedVariables(
 }
 
 /**
+ * With `--mbt`, what a counterexample needs to be written as `quint run --mbt` writes one. A lasso gets none: the
+ * checker of temporal properties does not say which action took each of its steps.
+ */
+function mbtOf(prev: CompiledStage, outcome: VeilOutcome & { kind: 'violation' }): VeilMbt | undefined {
+  return prev.args.mbt && outcome.loop === undefined && outcome.actions !== undefined
+    ? typedActions(prev, outcome.actions)
+    : undefined
+}
+
+/**
+ * What the simulator records of the steps of the checker's spec, with the types the compiled spec infers for the
+ * `nondet`s they pick.
+ */
+export function typedActions(prev: CompiledStage, actions: VeilActions): VeilMbt {
+  const picks = [...actions.init, ...actions.labels.values()].flatMap(step => step.picks)
+  const types = new Map(
+    picks.flatMap(p => {
+      const scheme = prev.types.get(p.id)
+      return scheme === undefined ? [] : [[p.id, inlineAliasesInType(scheme.type, prev.table)] as const]
+    })
+  )
+  return { actions, types }
+}
+
+/**
  * The invariants Veil states for those `--invariant` gives: each on its own when all are names of
  * definitions, so that a counterexample names the one it violates, else their conjunction `q::inv`.
  * Veil also elaborates large invariants one by one where their conjunction can exceed its heartbeats,
@@ -440,7 +473,7 @@ function veilResult(outcome: VeilOutcome, prev: CompiledStage): ApalacheResult<v
       return right(undefined)
     case 'violation': {
       const itf = typedVariables(prev, outcome.variables)
-        .chain(vars => toItfTrace(outcome.states, vars))
+        .chain(vars => toItfTrace(outcome.states, vars, mbtOf(prev, outcome)))
         .map(trace => (outcome.loop === undefined ? trace : { ...trace, loop: outcome.loop }))
       return itf.isRight()
         ? failure('found a counterexample', [itf.value])

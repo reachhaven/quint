@@ -343,6 +343,13 @@ variables on the traces it produces:
   last `any` was called (or since the start, if there were no `any` calls in the
   step).
 
+`quint verify --backend veil --mbt` writes the same two variables in each state
+of a counterexample to an invariant, and of an execution that reaches an
+`--observation`, with the values that the simulator would record for the steps
+of that execution. A lasso, the counterexample to a `--temporal` property that
+ends in a loop, gets neither. With another backend, `quint verify` refuses
+`--mbt`.
+
 Keep in mind that this is an experimental flag and it is specially subject to
 changes in its behavior.
 

@@ -63,13 +63,17 @@ describe("the Lean file that builds a spec's checker", () => {
       assert.include(
         constrained,
         'quint_module "/tmp/spec.json" (declared := false) (variables := "/tmp/v.json") ' +
-          '(stateConstraints := [«Bounded», «I::fewMsgs»])\n'
+          '(actions := "/tmp/actions.json") (stateConstraints := [«Bounded», «I::fewMsgs»])\n'
       )
     }
   })
 
   it('has the module write its state variables where the backend reads them', () => {
     assert.include(source, '(variables := "/tmp/a \\"quoted\\" dir/variables.json")')
+  })
+
+  it('has the module write the actions of its steps beside its state variables, for --mbt', () => {
+    assert.include(source, '(actions := "/tmp/a \\"quoted\\" dir/actions.json")')
   })
 
   it('builds the compiled checker without running it, and closes the module it opened', () => {
@@ -244,11 +248,12 @@ describe('the checker that a check runs', () => {
     assert.notEqual(checkerDir({ ...workspace, library: '0d1e2f3a4b5c6d7e' }, '{"modules":[]}', source), dir)
   })
 
-  it('is installed whole, with the state variables of its spec, under its folder', async () => {
+  it('is installed whole, with the state variables and the actions of its spec, under its folder', async () => {
     const built = join(root, 'built')
     mkdirSync(built)
     writeFileSync(join(built, 'binary'), 'the checker')
     writeFileSync(join(built, 'variables.json'), '[]')
+    writeFileSync(join(built, 'actions.json'), '{"nondets":[],"init":[],"labels":[]}')
     const dir = join(root, 'installed', 'c0ffee')
 
     const installed = await installChecker(join(built, 'binary'), join(built, 'variables.json'), dir)
@@ -256,6 +261,7 @@ describe('the checker that a check runs', () => {
     assert.isTrue(installed.isRight())
     assert.equal(readFileSync(join(dir, 'checker'), 'utf8'), 'the checker')
     assert.equal(readFileSync(join(dir, 'variables.json'), 'utf8'), '[]')
+    assert.equal(readFileSync(join(dir, 'actions.json'), 'utf8'), '{"nondets":[],"init":[],"labels":[]}')
     assert.isFalse(existsSync(join(built, 'binary')), 'the binary is moved, not copied')
     assert.deepEqual(readdirSync(join(root, 'installed')), ['c0ffee'])
   })
@@ -266,6 +272,7 @@ describe('the checker that a check runs', () => {
     writeFileSync(join(dir, 'checker'), 'the first checker')
     writeFileSync(join(root, 'second'), 'the second checker')
     writeFileSync(join(root, 'variables.json'), '[]')
+    writeFileSync(join(root, 'actions.json'), '{"nondets":[],"init":[],"labels":[]}')
 
     const installed = await installChecker(join(root, 'second'), join(root, 'variables.json'), dir)
 
@@ -299,6 +306,28 @@ describe('the checker that a check runs', () => {
     pruneCheckers(recent, 1)
 
     assert.sameMembers(readdirSync(recent), ['a', 'b', 'c'])
+  })
+
+  it('has its actions read only for --mbt, so that a check without it cannot fail on them', async function () {
+    // The checker is a shell script.
+    if (process.platform === 'win32') {
+      this.skip()
+    }
+    const ws = { ...workspace, dir: join(root, 'workspace') }
+    const dir = checkerDir(ws, '{"modules":[]}', source)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'checker'), `#!/bin/sh\nexec /bin/cat '${join(fixtures, 'two_phase_commit_ok.out')}'\n`, {
+      mode: 0o755,
+    })
+    writeFileSync(join(dir, 'variables.json'), '[]')
+    writeFileSync(join(dir, 'actions.json'), '{"nondets":[],"init":[],"labels":{"constructor":{}}}')
+
+    const plain = await check(ws, '{"modules":[]}', 'two_phase_commit_3', 'invariants', [], 0)
+    const mbt = await check(ws, '{"modules":[]}', 'two_phase_commit_3', 'invariants', [], 0, true)
+
+    assert.equal(plain.kind, 'ok')
+    assert.equal(mbt.kind, 'error')
+    assert.include(mbt.kind === 'error' ? mbt.message : '', 'unreadable actions')
   })
 })
 
