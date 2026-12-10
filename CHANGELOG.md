@@ -8,15 +8,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## UNRELEASED
 
 ### Added
+
+- `quint verify --backend veil` reads the environment variable `QUINT_VEIL_CHECKERS`, the number of compiled model checkers that a check keeps in the Veil workspace when it compiles one, 4 when it is unset or empty. The workspace is shared, so a check with a smaller number deletes checkers that another check kept. A value that is not a positive integer fails the check before Veil is set up
+- `quint verify --backend veil` writes `exploredTransitions` and `diameter` beside `exploredStates` in the JSON of `--out`, when its search of the invariants finds no violation, and prints them in the line `[Veil] Explored ...`. The diameter is the number of steps of the longest of the shortest executions that reach each state, one less than the depth that TLC reports when it runs with one worker
+- `quint verify --backend veil --mbt` writes `mbt::actionTaken` and `mbt::nondetPicks` in each state of a counterexample to an invariant, and of an execution that reaches an `--observation`, as `quint run --mbt` writes them. A lasso, the counterexample to a `--temporal` property that ends in a loop, gets neither. Other backends refuse `--mbt`, and so does the Veil backend for a `nondet` of a polymorphic type
+
 ### Changed
 ### Deprecated
 ### Removed
 ### Fixed
 
+- `quint verify --backend veil` fails with `found an execution that reaches <observations>, which could not be read: <reason>` when it cannot read the execution that reaches an `--observation`, as it fails for a counterexample to an invariant. Before, it reported the observation as reached, printed no trace and wrote no `--out-itf` file
 - `quint compile` no longer truncates its output to 64KiB when stdout is a pipe
 - `quint verify --backend apalache` reports `failed to read Apalache config: ...` when the file given with `--apalache-config` cannot be read or parsed, instead of crashing with `TypeError: Do not know how to serialize a BigInt` (#2100)
 - Type checking no longer copies a type once for every level of its nesting, which made specs with deeply nested record and sum types several times slower to check
 - Giving `--seed` more than once, e.g. `--seed=1 --seed=2`, is now reported as `--seed can not be specified more than once`, like for other options. Before, the error was `--seed must be a big integer, found: 1,2`
+- `quint verify` and `quint compile --target tlaplus` no longer fail with `No entry found for id ... in lookup table` on specs that use `allListsUpTo`, `getOnlyElement`, `foldr` or `q::debug`, which Apalache does not implement. These are replaced with Quint definitions before the spec is sent to Apalache, also where they are passed by name, as in `S.map(getOnlyElement)`. `getOnlyElement` on a set that is not a singleton can take any value in Apalache, so Apalache reports a counterexample for an invariant that depends on it, and Quint warns `Called 'getOnlyElement' on a set with <n> elements`. TLC reports it as a `CHOOSE` with no element that satisfies it. `q::debug` prints nothing (#1568, #1840)
 
 ### Security
 
